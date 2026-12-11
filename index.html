@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>リバーシバトロワ</title>
+<meta name="claude:search" content="64人が4人ずつの盤で色の違う石を挟み合う、バトルロワイヤル型の多人数リバーシ。各盤の1位だけが4盤ずつ合流した16×16の盤へ勝ち上がり、縮んでいく盤の上で優勝を目指す。深い緑のフェルト盤に白・黒・赤・青の石と灰色の中立石。スマホ縦画面とPCで遊べるひとりプレイ版で、チュートリアル付き。">
+<meta name="description" content="64人で挟み合う、縮む盤のバトルロワイヤル・リバーシ。4人盤の1位だけが勝ち上がり、合流した16×16の盤で頂点を目指す。">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23ffd21f%22/%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%227%22 fill=%22%23fff%22 stroke=%22%23000%22 stroke-width=%222%22/%3E%3Ccircle cx=%2221%22 cy=%2221%22 r=%227%22 fill=%22%23111%22 stroke=%22%23000%22 stroke-width=%222%22/%3E%3C/svg%3E">
+<meta property="og:title" content="リバーシバトロワ">
+<meta property="og:description" content="64人で挟み合う、縮む盤のバトルロワイヤル・リバーシ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<section id="title" class="screen">
+  <div class="wrap">
+    <div class="hero">
+      <div class="logo"><span class="k">64人 生き残り戦</span><h1><span>リバーシ</span>バトロワ</h1><i class="num" aria-hidden="true">64</i></div>
+      <p class="tag">4人盤で挟み合い、1位だけが合流して勝ち上がる。縮む盤の上で最後の1人へ。</p>
+      <div class="bd demo" id="demo" aria-hidden="true"></div>
+    </div>
+    <div class="go">
+      <button class="btn big" id="go64">バトロワ開始<small>64人・3ステージ</small></button>
+      <div class="row2">
+        <button class="btn sub" id="go16">短め<small>16人・2ステージ</small></button>
+        <button class="btn sub" id="goPR">4人で練習<small>1盤だけ</small></button>
+      </div>
+      <div class="online" id="online" hidden>
+        <button class="btn big on" id="goOn">オンライン対戦<small>64人・足りない分はコンピューター</small></button>
+        <button class="btn sub" id="goOn16">オンライン 16人(短め)</button>
+      </div>
+      <p class="soon" id="soon">オンライン対戦は近日公開。いまはコンピューター63人と戦えます。</p>
+      <p class="rec" id="rec"></p>
+    </div>
+    <div class="card">
+      <h2>戦術 <small>試合前に選べます</small></h2>
+      <div><label>初期配置の型</label><div class="seg" data-k="form"><button data-v="block">ブロック</button><button data-v="front">前線</button><button data-v="outer">外周</button></div><div class="desc fp" id="dform"></div></div>
+      <div><label>角を取ったときの効果</label><div class="seg" data-k="perk"><button data-v="harvest">収穫</button><button data-v="inherit">継承</button><button data-v="bomb">爆発</button></div><p class="desc" id="dperk"></p></div>
+    </div>
+    <div class="row2 foot">
+      <button class="btn sub" id="gotut">遊び方</button>
+      <button class="btn sub" id="gotset">設定・名前</button>
+    </div>
+    <p class="fine">プレイヤー名: <b id="sname"></b>。ほかの63人はコンピューターです。</p>
+  </div>
+</section>
+
+<section id="settings" class="screen" hidden>
+  <div class="wrap">
+    <h2 class="ttl">設定</h2>
+    <div class="card">
+      <div><label for="nameIn">プレイヤー名(8文字まで)</label><input id="nameIn" maxlength="8" placeholder="あなた" autocomplete="nickname"></div>
+      <div><label>効果音</label><div class="seg" data-k="sound"><button data-v="true">オン</button><button data-v="false">オフ</button></div></div>
+      <div><label>コンピューターの打つ速さ</label><div class="seg" data-k="speed"><button data-v="0">ふつう</button><button data-v="1">はやい</button></div></div>
+      <div><label>コンピューターの強さ</label><div class="seg" data-k="lv"><button data-v="auto">おまかせ(混在)</button><button data-v="0">やさしい</button><button data-v="1">ふつう</button><button data-v="2">つよい</button><button data-v="3">達人</button></div></div>
+      <div><label>アニメーション</label><div class="seg" data-k="motion"><button data-v="auto">標準</button><button data-v="reduce">控えめ</button></div></div>
+    </div>
+    <div class="row2 foot">
+      <button class="btn sub" id="retut">チュートリアルをもう一度</button>
+      <button class="btn" id="setBack">もどる</button>
+    </div>
+  </div>
+</section>
+
+<section id="game" class="screen" hidden>
+  <div class="wrap gw">
+    <header class="hud">
+      <div class="steps" id="steps"></div>
+      <div class="alive"><b id="alive">64</b><small>残り</small></div>
+      <button class="icon" id="menu" aria-label="一時停止">Ⅱ</button>
+    </header>
+    <div class="stagebar"><h2 id="stg">予選</h2><span id="rnd"></span></div>
+    <div class="main">
+      <aside class="side">
+        <ul class="pl" id="pl"></ul>
+        <ol class="feed" id="feed" aria-live="polite"></ol>
+      </aside>
+      <div class="center">
+        <div class="info" id="info"></div>
+        <div class="bd play" id="bd"></div>
+        <div class="tm" id="tm"><i id="tb"></i></div>
+        <div class="msg" id="msg" aria-live="polite"></div>
+        <div class="tt"><span id="tt"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="result" class="screen" hidden></section>
+
+<section id="tutorial" class="screen" hidden>
+  <div class="wrap">
+    <header class="hud"><span class="tstep" id="tstep"></span><button class="btn sub small" id="tskip">スキップ</button><button class="icon" id="tquit" hidden></button></header>
+    <h2 class="ttl" id="ttitle"></h2>
+    <p class="tbody" id="tbody"></p>
+    <ul class="pl" id="tpl"></ul>
+    <div class="bd play" id="tbd"></div>
+    <div id="tmerge" hidden></div>
+    <p class="msg" id="tnote" aria-live="polite"></p>
+    <button class="btn" id="tnext" hidden>次へ</button>
+    <div class="go" id="tend" hidden>
+      <button class="btn big" data-go="battle">64人バトロワへ</button>
+      <div class="row2"><button class="btn sub" data-go="practice">4人で練習</button><button class="btn sub" data-go="title">タイトルへ</button></div>
+    </div>
+  </div>
+</section>
+
+<div class="banner" id="banner" hidden></div>
+<div class="ov" id="ov" hidden><div class="ovb" id="ovb" role="dialog" aria-modal="true"></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

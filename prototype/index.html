@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リバーシバトロワ 試作版</title>
+<meta name="claude:search" content="4人が色の違う石で挟み合う多人数リバーシの試作ゲーム。64人のバトルロワイヤルでは4人盤の1位だけが4盤ずつ合流し、縮む盤の上で最後の1人を目指す。緑の盤に白・黒・赤・青の石と灰色の中立石が並ぶ、スマホ縦画面向けのブラウザゲーム。AI相手の4人盤練習もできる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 軽快なカジュアル対戦ゲーム、スマホで片手で遊べる
+   IDEA: 卓上に置かれたリバーシ盤。縮んでいく緑のフェルトと、外周に走る赤い警告帯
+   PICTURE: 盤そのもの。タイトルでは4色の石が陣取る小さな盤の絵
+   COLOUR and TYPE: フェルトの深緑が主役、石の白黒赤青、警告の赤橙縞。M PLUS Rounded 1c
+   LAYOUT: 縦1列。見出し→手番の帯→盤→残り時間→メッセージ。600px以下でも同じ順 */
+:root{color-scheme:light dark;--bg:light-dark(#e7ede8,#0c1310);--ink:light-dark(#12201a,#e5eee8);--mut:light-dark(#4a5d52,#9db1a5);--card:light-dark(#ffffff,#15201a);--felt:#1f7a50;--grid:#0f4a30;--hole:light-dark(#c9d4cc,#1a2520);--seam:#f2c94c;--go:#1f7a50}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.1;text-wrap:balance;margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:16px max(4vw,12px) 40px}
+.btn{min-height:48px;padding:10px 20px;border-radius:12px;border:0;background:var(--go);color:#fff;font-weight:800;cursor:pointer}
+.btn.sub{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 2px var(--mut)}
+.btn:focus-visible,.seg button:focus-visible,.c:focus-visible{outline:3px solid var(--seam);outline-offset:2px}
+/* title */
+.hero{display:grid;gap:18px;padding-top:12px}
+.hero h1{font-size:clamp(36px,9vw,52px);font-weight:800}
+.hero p{margin:0;color:var(--mut)}
+.demo{width:min(100%,360px);margin:4px auto}
+.opts{display:grid;gap:12px;background:var(--card);border-radius:16px;padding:16px}
+.opts label{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1 1 28%;min-height:44px;padding:4px 6px;font-size:14px;border-radius:10px;border:0;background:var(--hole);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--go);color:#fff;font-weight:800}
+.go{display:grid;gap:10px}
+details{background:var(--card);border-radius:16px;padding:12px 16px}
+details summary{cursor:pointer;font-weight:800;min-height:28px}
+details li{margin:4px 0}
+.sm{font-size:14px;color:var(--mut)}
+/* board */
+.bd{display:grid;gap:1px;background:var(--grid);padding:6px;border-radius:12px;margin:0 auto;box-shadow:0 10px 24px -12px rgba(0,0,0,.55),inset 0 0 0 3px #0b3a25}
+.c{position:relative;aspect-ratio:1;border:0;padding:0;background:var(--felt);cursor:default}
+.c.v{background:var(--hole)}
+.c.sx::before{content:"★";position:absolute;inset:0;display:grid;place-items:center;color:#f2c94c;font-size:clamp(9px,2.4vw,18px);line-height:1}
+.c.sx .s{box-shadow:0 0 0 2px #f2c94c,0 2px 0 rgba(0,0,0,.35)}
+.c.w{background:repeating-linear-gradient(45deg,#d9542f 0 5px,#a73b22 5px 10px)}
+.c.h{cursor:pointer}
+.c.h::after{content:"";position:absolute;inset:36%;border-radius:50%;background:rgba(255,255,255,.6)}
+.c.hs::after{inset:22%;background:none;border:2px dashed rgba(255,255,255,.8)}
+.c.p{box-shadow:inset 0 0 0 2px var(--seam)}
+.c.x .s{transform:scale(.78);outline:3px solid var(--seam);outline-offset:1px}
+.c.sel::after{content:"";position:absolute;inset:22%;border-radius:50%;background:var(--seam)}
+.pl li em{position:absolute;right:6px;top:4px;font-style:normal;font-size:11px;color:var(--mut)}
+.c.sl{box-shadow:inset 3px 0 0 var(--seam)}.c.st{box-shadow:inset 0 3px 0 var(--seam)}.c.sl.st{box-shadow:inset 3px 3px 0 var(--seam)}
+.s{position:absolute;inset:9%;border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.55),transparent 46%),var(--k);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.s.n{background:radial-gradient(circle,#8c938e 0 34%,#b4bab6 36% 58%,#8c938e 60%)}
+.s.f{animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(.3) rotateY(90deg)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.s.f{animation:none}}
+/* game hud */
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.top h2{font-size:24px}
+.steps{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.steps span{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--hole);color:var(--mut)}
+.steps span.on{background:var(--go);color:#fff}.steps span.done{text-decoration:line-through}
+.info{font-size:14px;color:var(--mut);margin-bottom:8px}
+.info b{color:#d9542f}
+.pl{list-style:none;padding:0;margin:0 0 10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pl li{background:var(--card);border-radius:10px;padding:6px 6px 6px 34px;position:relative;font-size:13px;line-height:1.3;border:2px solid transparent}
+.pl li .s{inset:auto;left:6px;top:50%;width:22px;height:22px;margin-top:-11px}
+.pl li small{display:block;font-size:11px;color:var(--mut)}
+.desc{font-size:13px;color:var(--mut);margin:6px 0 0}
+.pl li b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl li.on{border-color:var(--go)}.pl li.out{opacity:.45}
+.pl li.me b::after{content:"(あなた)";font-weight:500;font-size:12px}
+.tm{height:8px;border-radius:99px;background:var(--hole);margin:10px 0 4px;overflow:hidden}
+.tm i{display:block;height:100%;background:var(--go);width:100%}
+.msg{min-height:3.2em;font-size:15px}
+.msg p{margin:0}.msg p+p{color:var(--mut);font-size:13px}
+.foot{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:8px}
+/* overlay */
+.ov{position:fixed;inset:0;background:rgba(5,15,10,.55);display:grid;place-items:center;padding:16px;z-index:9}
+.ovb{background:var(--card);border-radius:18px;padding:22px;width:min(100%,440px);max-height:90vh;overflow:auto;display:grid;gap:12px}
+.ovb h2{font-size:32px}
+.ovb p{margin:0}
+.ovb .row{display:flex;gap:8px;flex-wrap:wrap}.ovb .row .btn{flex:1}
+.rk{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.rk li{display:flex;gap:10px;padding:6px 10px;border-radius:8px;background:var(--hole);font-size:15px}
+.rk li b{width:2.2em;text-align:right}.rk li span{margin-left:auto;color:var(--mut);font-size:13px}
+.rk li.me{background:var(--go);color:#fff}.rk li.me span{color:#fff}
+.rkc{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:12px 16px}
+.emb{flex:none;width:52px;height:52px;border-radius:14px;transform:rotate(45deg);display:grid;place-items:center;background:var(--t);box-shadow:inset 0 0 0 4px rgba(255,255,255,.35)}
+.emb b{transform:rotate(-45deg);color:#fff;font-size:18px}
+.rkc .rt{flex:1}.rkc .rt b{font-size:18px}.rkc .rt small{display:block;color:var(--mut);font-size:12px}
+.bar{height:10px;border-radius:5px;background:var(--hole);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--t);transition:width .8s}
+.bdg{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.bdg li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--hole);font-size:14px;text-align:left}
+.bdg li i{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;color:#fff;background:var(--t,#8a8a8a)}
+.bdg li div{flex:1}.bdg li small{display:block;color:var(--mut);font-size:12px}
+.bdg li em{font-style:normal;font-size:12px;font-weight:700;white-space:nowrap}
+.bdg li.lock{opacity:.45}.bdg li.lock i{background:#9a9a9a}
+.bdg li.new{outline:2px solid var(--seam)}
+.ad{border:2px dashed var(--mut);border-radius:10px;padding:14px;text-align:center;font-size:13px;color:var(--mut)}
+@media(max-width:420px){.pl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<section id="title" class="wrap">
+  <div class="hero">
+    <div>
+      <h1>リバーシバトロワ</h1>
+      <p>64人が4人盤で挟み合い、各盤の1位だけが4盤ずつ合流。縮む盤を勝ち抜き、決勝では石の数で頂点を決める。</p>
+    </div>
+    <div class="bd demo" id="demo" aria-hidden="true"></div>
+    <div class="opts">
+      <div><label>AIの強さ</label><div class="seg" data-k="lv"><button data-v="0">やさしい</button><button data-v="1">ふつう</button><button data-v="2">つよい</button><button data-v="3">達人(1手先を読む)</button></div></div>
+      <div><label>初期配置の型</label><div class="seg" data-k="form"><button data-v="block">ブロック</button><button data-v="front">前線</button><button data-v="outer">外周</button></div><p class="desc" id="dform"></p></div>
+      <div><label>角を取った時の効果</label><div class="seg" data-k="perk"><button data-v="harvest">収穫</button><button data-v="inherit">継承</button><button data-v="bomb">爆発</button></div><p class="desc" id="dperk"></p></div>
+      <div><label>予選の決着(バトロワのみ)</label><div class="seg" data-k="qd"><button data-v="0">今まで(7R)</button><button data-v="top2">上位2人の直接対決</button><button data-v="waves">最下位を順に脱落</button><button data-v="duel6">上位2人が6×6で1対1</button></div><p class="desc" id="dqd"></p></div>
+      <div><label>★マス(8個。勝敗は石の数だけで決まります)</label><div class="seg" data-k="star"><button data-v="0">なし</button><button data-v="cascade">連鎖</button><button data-v="anchor">返されない</button><button data-v="extra">もう1手</button><button data-v="burst">周りも返す</button><button data-v="pts">点(旧)</button></div><p class="desc" id="dstar"></p></div>
+      <div><label>打順(ラウンドごと)</label><div class="seg" data-k="order"><button data-v="high">石の多い人から</button><button data-v="low">少ない人から</button><button data-v="rot">席順で回す</button><button data-v="dfirst">前ラウンドで減った人から</button><button data-v="dlast">前ラウンドで増えた人から</button></div></div>
+      <div><label>AIの打つ速さ</label><div class="seg" data-k="spd"><button data-v="0">ふつう</button><button data-v="1">はやい</button><button data-v="2">本番相当(2〜7秒考える)</button></div></div>
+    </div>
+    <div class="rkc" id="rankCard"></div>
+    <div class="go">
+      <button class="btn" id="goRank">レート戦(64人・順位でランクが上下)</button>
+      <button class="btn" id="gow64">大会(64人・優勝すると称号)</button>
+      <button class="btn sub" id="gow16">短縮版(16人)</button>
+      <button class="btn sub" id="goPR">4人盤で練習(約5分)</button>
+      <button class="btn sub" id="goBadge">実績バッジを見る</button>
+    </div>
+    <details>
+      <summary>比較用の旧モード</summary>
+      <div class="go" style="margin-top:8px">
+        <button class="btn sub" id="goBR">2盤ずつ合流・上位2人(32人)</button>
+        <button class="btn sub" id="go16">4盤ずつ合流・上位2人(16人・8人決勝)</button>
+        <button class="btn sub" id="go64">4盤ずつ合流・上位2人(64人・8人決勝)</button>
+      </div>
+    </details>
+    <details>
+      <summary>遊び方</summary>
+      <ul>
+        <li>自分の色の石で、ほかの石(どの色でも、灰色の中立石でも)を縦・横・斜めに挟めるマスに置けます。挟んだ石はすべて自分の色に。</li>
+        <li>毎ラウンド1人1手ずつ。打順は設定で選べます(初期値は「前ラウンドで石が減った人から」。1ラウンド目は石の多い人から)。後に打つ人ほど有利です。同じ人が2手続けて打つことはありません。1手10秒、時間切れはパス。時間切れになった人の次の手は5秒です(放置で試合が延びないように)。</li>
+        <li>マスに触れると、裏返る石が黄色い枠で表示されます。スマホは同じマスをもう一度タップで決定。</li>
+        <li>赤い縞のマスはそのラウンドの後に消えます。石が0個になったら脱落。</li>
+        <li>レート戦は大会と同じ64人戦で、順位に応じてランクが上下します。ランクが上がるほど対戦相手も強くなり、上がるのが難しくなります。ランクは一度上がったら下の段階には落ちません(段階内の I〜III は下がります)。勝ち数そのものは表示しません。</li>
+        <li>称号(チャンピオン・圧勝・薄氷・大逆転・連覇)は大会でだけ手に入ります。</li>
+        <li>実績バッジはバトロワで条件を満たすと手に入ります。お金では買えません。横の%は、そのバッジを1試合で取れる人の割合です(試作ではAI同士の対戦での計測値)。</li>
+        <li>★マスを使うと、盤の★に特別な効果が付きます(連鎖・返されない・もう1手・周りも返す)。勝敗はどれでも石の数だけで決まります。</li>
+        <li>3ラウンド続けて打てないと、自分の石の隣に「足場」を1個置けます(点線の丸)。</li>
+        <li>各盤の1位だけが勝ち上がり、4つの盤の中央8×8を2×2に並べた16×16の盤で、また4人で戦います。黄色い線が境目です。64人版は予選→本戦→決勝、16人版は予選→決勝。</li>
+      </ul>
+    </details>
+    <details>
+      <summary>試作版で仮に決めたこと</summary>
+      <ul>
+        <li>合流直後の1ラウンドは保護ターン。黄色い境目をまたいでは裏返せません。</li>
+        <li>勝ち上がれなかった人の石は、合流時に消えて空きマスになります。</li>
+        <li>ラウンド数は予選7・本戦8・決勝14。予選で負けたらすぐ次の試合へ行ける短さにし、勝ち進むほど長く遊べる形です。予選と本戦は2ラウンドごとに外周が縮みます。</li>
+        <li>合流するとき、各区画の空きマスの半分に中立石を足します(足さないと挟む相手がいなくて打てないため)。</li>
+                <li>決勝は縮小なし。10ラウンド後の石の数で順位を決め、石の数は結果画面まで表示しません。</li>
+        <li>初期配置の型と角の効果は、本番では遊んで解放する想定です(課金は見た目のみ)。AIはランダムに持っています。</li>
+        <li>自分以外はすべてAIで、試合中はAIと表示していません。他の盤は裏で一瞬で進みます。</li>
+        <li>アイテムマス・撃破数・課金要素はまだ入れていません。結果画面に広告枠の位置だけ置いています。</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<section id="game" class="wrap" hidden>
+  <div class="steps" id="steps"></div>
+  <div class="top"><h2 id="stg">予選</h2><span class="sm" id="rnd"></span></div>
+  <div class="info" id="info"></div>
+  <ul class="pl" id="pl"></ul>
+  <div class="bd" id="bd"></div>
+  <div class="tm" id="tm" hidden><i id="tb"></i></div>
+  <div class="msg" id="msg"></div>
+  <div class="foot"><span class="sm" id="tt"></span><button class="btn sub" id="quit">やめる</button></div>
+</section>
+
+<div class="ov" id="ov" hidden><div class="ovb" id="ovb" role="dialog" aria-modal="true"></div></div>
+
+<script id="eng">
+const E=(()=>{
+const VOID=-2,EMPTY=0,NEU=-1;
+const DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const ST={
+  Q:{name:'予選',maxR:7,end:2,shr:{3:'ring',6:'ring'},crop:1},
+  R2:{name:'2回戦',maxR:5,end:2,shr:{2:'col',4:'col'},crop:1},
+  SF:{name:'準決勝',maxR:5,end:2,shr:{2:'col',4:'col'},crop:1},
+  F:{name:'決勝',maxR:10,end:1,shr:{},crop:0,hide:1},
+  P:{name:'4人盤 練習',maxR:12,end:1,shr:{3:'ring',6:'ring',9:'ring'},crop:0}};
+ST.M8={name:'本戦',maxR:6,end:2,shr:{2:'ring',4:'ring',6:'ring'},crop:1};
+ST.F8={name:'決勝',maxR:8,end:1,shr:{},crop:0,hide:1};
+const ORDER=['Q','R2','SF','F'];
+ST.Q1={...ST.Q,end:1,maxR:7,shr:{2:'ring',4:'ring'}};
+const QD={top2:{maxR:9,shr:{3:'ring',6:'ring'},drop:{4:2}},waves:{maxR:9,shr:{3:'ring',6:'ring'},drop:{3:1,5:1}},duel6:{maxR:24,shr:{2:'ring'},drop:{4:2},crop:0}};
+const cfgOf=b=>b.sk==='Q1'&&OPT.qd&&QD[OPT.qd]?{...ST.Q1,...QD[OPT.qd]}:ST[b.sk];
+ST.W4={name:'本戦',maxR:8,end:1,shr:{2:'ring',4:'ring',6:'ring',8:'ring'},crop:1};
+ST.WF={name:'決勝',maxR:14,end:1,shr:{},crop:0,hide:1};
+const MODES={b32:{n:32,k:2,adv:2,order:ORDER},m16:{n:16,k:4,adv:2,order:['Q','F8']},m64:{n:64,k:4,adv:2,order:['Q','M8','F8']},
+  w16:{n:16,k:4,adv:1,order:['Q1','WF'],fill:1},w64:{n:64,k:4,adv:1,order:['Q1','W4','WF'],fill:1}};
+const P={};
+const grid=(R,C,v)=>Array.from({length:R},()=>Array(C).fill(v));
+const inside=(x,r,c)=>r>=x.r0&&r<=x.r1&&c>=x.c0&&c<=x.c1;
+function mk(g,ids,sk,seam,seamR){
+  const b={pts:{},hist:[],g,R:g.length,C:g[0].length,b:{r0:0,r1:g.length-1,c0:0,c1:g[0].length-1},ids:ids.slice(),sk,seam:seam??null,seamR:seamR??null,protect:seam!=null||seamR!=null,round:1,st:{},col:{},startCnt:{}};
+  let k=1;
+  for(const id of ids){b.st[id]={alive:true,nm:0,elim:0,start:0};b.col[id]=P[id]&&P[id].human?0:(k++)%(ids.length>4?8:4)}
+  return b;
+}
+const FORMS={
+  block:{name:'ブロック',own:[[2,2],[2,3],[3,2],[3,3]],neu:[[4,3],[3,4]]},
+  front:{name:'前線',own:[[2,2],[3,3],[2,4],[4,2]],neu:[[4,3],[3,4]]},
+  outer:{name:'外周',own:[[1,1],[1,2],[2,1],[2,2]],neu:[[3,2],[1,3]]}};
+const PERKS={harvest:'収穫',inherit:'継承',bomb:'爆発',none:'なし'};
+function newQ(ids,sk){
+  const g=grid(12,12,EMPTY),mir=[(r,c)=>[r,c],(r,c)=>[r,11-c],(r,c)=>[11-r,c],(r,c)=>[11-r,11-c]];
+  const cand=[[4,4],[4,5],[5,4],[5,5]].sort(()=>Math.random()-.5).slice(0,2);
+  ids.forEach((id,i)=>{
+    const F=FORMS[(P[id]&&P[id].form)||'block']||FORMS.block,m=mir[i];
+    for(const[r,c]of F.neu.concat(cand)){const[rr,cc]=m(r,c);g[rr][cc]=NEU}
+    for(const[r,c]of F.own){const[rr,cc]=m(r,c);g[rr][cc]=id}
+  });
+  const b=mk(g,ids,sk);
+  if(OPT.star){b.star=new Set();for(const[r,c]of[[3,5],[5,3],[2,5],[5,2]].slice(0,OPT.star>1?4:2))for(const[rr,cc]of[[r,c],[r,11-c],[11-r,c],[11-r,11-c]]){b.star.add(rr*100+cc);if(g[rr][cc]===NEU)g[rr][cc]=EMPTY}}
+  return b;
+}
+const corners=x=>[[x.r0,x.c0],[x.r0,x.c1],[x.r1,x.c0],[x.r1,x.c1]];
+const isCorner=(b,r,c)=>(r===b.b.r0||r===b.b.r1)&&(c===b.b.c0||c===b.b.c1);
+const perk=id=>P[id]&&P[id].perk;
+function count(b){
+  const n={},x=b.b;
+  for(let r=x.r0;r<=x.r1;r++)for(let c=x.c0;c<=x.c1;c++){const v=b.g[r][c];if(v>0)n[v]=(n[v]||0)+1}
+  return n;
+}
+function flipsAt(b,id,r,c){
+  const out=[];
+  for(const[dr,dc]of DIRS){
+    let rr=r+dr,cc=c+dc,ok=false;const run=[];
+    while(rr>=0&&rr<b.R&&cc>=0&&cc<b.C){
+      if(b.protect&&((b.seam!=null&&(cc<b.seam)!==(c<b.seam))||(b.seamR!=null&&(rr<b.seamR)!==(r<b.seamR))))break;
+      const v=b.g[rr][cc];
+      if(v===id){ok=run.length>0;break}
+      if(v===EMPTY||v===VOID)break;
+      run.push([rr,cc]);rr+=dr;cc+=dc;
+    }
+    if(ok)out.push(...run);
+  }
+  return out;
+}
+function fx(b,id,r,c,f){
+  const S=b.star,k=(a,z)=>a*100+z;
+  if(OPT.fx==='anchor'){const g=f.filter(([a,z])=>!S.has(k(a,z)));f.length=0;f.push(...g);return}
+  if(OPT.fx==='burst'&&S.has(k(r,c))){const s=new Set(f.map(([a,z])=>k(a,z)));for(const[dr,dc]of DIRS){const a=r+dr,z=c+dc,v=b.g[a]&&b.g[a][z];if(v>0&&v!==id&&!s.has(k(a,z)))f.push([a,z])}}
+  if(OPT.fx==='cascade'){
+    const g=b.g.map(x=>x.slice()),c2={...b,g},s=new Set(f.map(([a,z])=>k(a,z)));g[r][c]=id;
+    let q=f.filter(([a,z])=>S.has(k(a,z)));for(const[a,z]of f)g[a][z]=id;let n=0;
+    while(q.length&&n<40){const[a,z]=q.pop();for(const[x,y]of flipsAt(c2,id,a,z)){if(s.has(k(x,y)))continue;s.add(k(x,y));g[x][y]=id;f.push([x,y]);n++;if(S.has(k(x,y)))q.push([x,y])}}
+  }
+}
+function legal(b,id){
+  const L=[],x=b.b;
+  for(let r=x.r0;r<=x.r1;r++)for(let c=x.c0;c<=x.c1;c++){
+    if(b.g[r][c]!==EMPTY)continue;
+    const f=flipsAt(b,id,r,c);
+    if(!b.duel&&perk(id)==='bomb'&&isCorner(b,r,c)&&(f.length||[-3,-2,-1,0,1,2,3].some(dr=>[-3,-2,-1,0,1,2,3].some(dc=>b.g[r+dr]&&b.g[r+dr][c+dc]===id)))){
+      const k=new Set(f.map(([a,z])=>a*100+z));
+      for(let dr=-3;dr<=3;dr++)for(let dc=-3;dc<=3;dc++){const rr=r+dr,cc=c+dc,v=b.g[rr]&&b.g[rr][cc];if((v>0&&v!==id||v===NEU)&&!k.has(rr*100+cc))f.push([rr,cc])}
+    }
+    if(f.length&&OPT.fx&&b.star)fx(b,id,r,c,f);
+    if(f.length)L.push({r,c,f});
+  }
+  if(L.length||b.st[id].nm<3||OPT.noScaffold||b.duel)return L;
+  for(let r=x.r0;r<=x.r1;r++)for(let c=x.c0;c<=x.c1;c++){
+    if(b.g[r][c]!==EMPTY)continue;
+    if(DIRS.some(([dr,dc])=>b.g[r+dr]&&b.g[r+dr][c+dc]===id))L.push({r,c,f:[],sc:true});
+  }
+  return L;
+}
+function apply(b,id,m){
+  const vic=new Set();
+  b.g[m.r][m.c]=id;
+  for(const[r,c]of m.f){const v=b.g[r][c];if(v>0)vic.add(v);b.g[r][c]=id}
+  b.st[id].nm=0;
+  return[...vic];
+}
+const OPT={order:'nd'};
+function order(b){
+  const n=count(b),last=b.prevQ?b.prevQ[b.prevQ.length-1]:null;
+  let q;
+  if(OPT.order==='fixed')q=b.ids.filter(id=>b.st[id].alive);
+  else if(OPT.order==='rot'){
+    const k=(b.round-1)%b.ids.length;
+    q=b.ids.slice(k).concat(b.ids.slice(0,k)).filter(id=>b.st[id].alive);
+  }else{
+    const o=OPT.order,pc=b.prevCnt||{};
+    const key=id=>{const s=n[id]||0,d=s-(pc[id]??s);
+      return o==='low'?[s,0]:o==='high'?[-s,0]:o==='dfirst'?[d,-s]:[-d,-s]};
+    q=b.ids.filter(id=>b.st[id].alive).map(id=>[id,...key(id),Math.random()]).sort((a,z)=>a[1]-z[1]||a[2]-z[2]||a[3]-z[3]).map(a=>a[0]);
+    if(o!=='low'&&q.length>1&&q[0]===last)[q[0],q[1]]=[q[1],q[0]];
+  }
+  b.prevQ=q;b.prevCnt=n;
+  return q;
+}
+function crop8(x){
+  const h=x.r1-x.r0+1,w=x.c1-x.c0+1,r0=x.r0+(Math.max(0,h-8)>>1),c0=x.c0+(Math.max(0,w-8)>>1);
+  return{r0,r1:r0+Math.min(8,h)-1,c0,c1:c0+Math.min(8,w)-1};
+}
+function target(b){
+  const cfg=cfgOf(b),r=b.round;let x={...b.b};
+  const FEW={Q:{4:'ring'},Q1:{4:'ring'},W4:{3:'ring'}};
+  const s=OPT.noShrink?null:(OPT.fewShr&&FEW[b.sk]?FEW[b.sk]:cfg.shr)[r];
+  if(s==='ring'){x.r0++;x.r1--;x.c0++;x.c1--}
+  if(s==='col'){x.c0++;x.c1--}
+  if(cfg.crop&&r===cfg.maxR)x=crop8(x);
+  return x;
+}
+function setBounds(b,x){
+  for(let r=0;r<b.R;r++)for(let c=0;c<b.C;c++)if(!inside(x,r,c))b.g[r][c]=VOID;
+  b.b=x;
+}
+function endRound(b){
+  const t=target(b),ev=[];
+  for(const id of b.ids){
+    if(b.duel||perk(id)!=='harvest'||!b.st[id].alive)continue;
+    let k=Math.min(1,corners(b.b).filter(([r,c])=>b.g[r][c]===id).length);
+    while(k-->0){
+      const cs=[];
+      for(let r=t.r0;r<=t.r1;r++)for(let c=t.c0;c<=t.c1;c++)if(b.g[r][c]===EMPTY&&DIRS.some(([dr,dc])=>b.g[r+dr]&&b.g[r+dr][c+dc]===id))cs.push([r,c]);
+      if(!cs.length)break;
+      const[r,c]=cs[Math.random()*cs.length|0];b.g[r][c]=id;ev.push([id,'harvest',r,c]);
+    }
+  }
+  const ob=corners(b.b),oc=ob.map(([r,c])=>b.g[r][c]);
+  setBounds(b,t);
+  corners(t).forEach(([r,c],i)=>{
+    const v=oc[i];
+    if(v>0&&OPT.carry&&b.st[v].alive&&!inside(t,ob[i][0],ob[i][1])){b.g[r][c]=v;return}
+    if(v>0&&perk(v)==='inherit'&&b.st[v].alive&&!inside(t,ob[i][0],ob[i][1])){
+      const dr=r===t.r0?1:-1,dc=c===t.c0?1:-1;
+      for(const[rr,cc]of[[r,c],b.C>b.R?[r+dr,c]:[r,c+dc]])if(inside(t,rr,cc)&&b.g[rr][cc]!==v){b.g[rr][cc]=v;ev.push([v,'inherit',rr,cc])}
+    }
+  });
+  b.ev=ev;
+  b.protect=false;
+  const n=count(b),out=[];
+  if(b.star&&OPT.fx==='pts')for(const k of b.star){const v=b.g[(k/100)|0][k%100];if(v>0)b.pts[v]=(b.pts[v]||0)+1}
+  b.hist.push(n);
+  for(const id of b.ids){const s=b.st[id];if(s.alive&&!n[id]){s.alive=false;s.elim=b.round;s.start=b.startCnt[id]||0;out.push(id)}}
+  const cf=cfgOf(b),dk=cf.drop&&cf.drop[b.round];b.dropped=[];
+  if(dk){
+    const al=b.ids.filter(id=>b.st[id].alive).sort((a,z)=>(n[a]||0)-(n[z]||0)||(b.startCnt[a]||0)-(b.startCnt[z]||0)||Math.random()-.5);
+    for(const id of al.slice(0,Math.max(0,Math.min(dk,al.length-1)))){const s=b.st[id];s.alive=false;s.elim=b.round;s.start=n[id]||0;out.push(id);b.dropped.push(id);
+      for(let y=0;y<b.R;y++)for(let x=0;x<b.C;x++)if(b.g[y][x]===id)b.g[y][x]=EMPTY}
+    if(OPT.qd==='duel6'){
+      const two=b.ids.filter(id=>b.st[id].alive),g=grid(6,6,EMPTY);
+      g[2][2]=g[3][3]=two[0];g[2][3]=g[3][2]=two[1]||two[0];
+      Object.assign(b,{g,R:6,C:6,b:{r0:0,r1:5,c0:0,c1:5},star:null,duel:true});
+    }
+  }
+  if(b.duel&&b.round>4){const two=b.ids.filter(id=>b.st[id].alive);b.protect=false;if(two.every(id=>{const L=legal(b,id);return!L.length||L[0].sc}))b.done=true}
+  b.round++;
+  return out;
+}
+const alive=b=>b.ids.filter(id=>b.st[id].alive).length;
+const stageOver=b=>alive(b)<=cfgOf(b).end||b.round>cfgOf(b).maxR||!!b.done;
+function score(b){
+  const n=count(b),o={};
+  for(const id of b.ids){
+    let v=n[id]||0;
+    if(OPT.avg&&b.hist.length){const h=b.hist.slice(-OPT.avg);v=h.reduce((a,x)=>a+(x[id]||0),0)/h.length}
+    o[id]=v+(OPT.fx==='pts'?(OPT.starW||2)*(b.pts[id]||0):0);
+  }
+  return o;
+}
+function places(b){
+  const n=(OPT.fx==='pts'||OPT.avg)?score(b):count(b);
+  return b.ids.slice().sort((a,z)=>{const A=b.st[a],Z=b.st[z];return(Z.alive-A.alive)||(Z.elim-A.elim)||((n[z]||0)-(n[a]||0))||(Z.start-A.start)});
+}
+function threat(b,id,m){
+  const c={...b,g:b.g.map(r=>r.slice())};
+  c.g[m.r][m.c]=id;for(const[r,cc]of m.f)c.g[r][cc]=id;
+  let worst=0;
+  for(const o of b.ids){
+    if(o===id||!b.st[o].alive)continue;
+    for(const m2 of legal(c,o)){
+      let loss=0;for(const[r,cc]of m2.f)if(c.g[r][cc]===id)loss+=b.star&&b.star.has(r*100+cc)?3.5:1;
+      if(isCorner(c,m2.r,m2.c))loss+=2;
+      if(loss>worst)worst=loss;
+    }
+  }
+  return worst;
+}
+function aiPick(b,id,L){
+  const lv=P[id].lv,t=target(b),n=count(b);
+  if(lv===0&&Math.random()<.6)return L[Math.random()*L.length|0];
+  let lead=0,mx=-1;for(const k in n)if(+k!==id&&n[k]>mx){mx=n[k];lead=+k}
+  const cr=(t.r0+t.r1)/2,cc=(t.c0+t.c1)/2;
+  let best=L[0],bs=-1e9;
+  for(const m of L){
+    let s=0;
+    for(const[r,c]of m.f)s+=inside(t,r,c)?1:.2;
+    if(lv>0&&!inside(t,m.r,m.c))s-=3;
+    if(lv>0&&b.star){if(b.star.has(m.r*100+m.c))s+=3;for(const[r,c]of m.f)if(b.star.has(r*100+c))s+=2.5}
+    if(lv>=2){
+      if((m.r===t.r0||m.r===t.r1)&&(m.c===t.c0||m.c===t.c1))s+=3;
+      for(const[r,c]of m.f)if(b.g[r][c]===lead)s+=.6;
+      s-=(Math.abs(m.r-cr)+Math.abs(m.c-cc))*.08;
+    }
+    if(lv===3)s-=.8*threat(b,id,m);
+    s+=Math.random()*(lv===0?3:lv===1?1:lv===2?.25:.05);
+    if(s>bs){bs=s;best=m}
+  }
+  return best;
+}
+function simRound(b){
+  b.startCnt=count(b);
+  for(const id of order(b)){
+    if(!b.st[id].alive)continue;
+    const L=legal(b,id);
+    if(!L.length){b.st[id].nm++;continue}
+    const m=aiPick(b,id,L);apply(b,id,m);
+    if(OPT.fx==='extra'&&b.star&&b.star.has(m.r*100+m.c)){const L2=legal(b,id);if(L2.length)apply(b,id,aiPick(b,id,L2))}
+  }
+  return endRound(b);
+}
+function simStage(b){while(!stageOver(b))simRound(b)}
+function merge(list,advs,sk,fill){
+  const four=list.length===4,g=grid(four?16:8,16,EMPTY),offs=four?[[0,0],[0,8],[8,0],[8,8]]:[[0,0],[0,8]];
+  const star=new Set();
+  list.forEach((X,i)=>{
+    const x=crop8(X.b),adv=advs[i],[ro,co]=offs[i];
+    if(X.star)for(const k of X.star){const r=(k/100|0)-x.r0,c=k%100-x.c0;if(r>=0&&r<8&&c>=0&&c<8)star.add((r+ro)*100+c+co)}
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+      const row=X.g[x.r0+r],v=row?row[x.c0+c]:VOID;
+      g[r+ro][c+co]=v===undefined||v===VOID?EMPTY:(v>0&&!adv.includes(v)?EMPTY:v);
+    }
+  });
+  if(fill){
+    for(const[ro,co]of offs){
+      const cs=[];for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(g[r+ro][c+co]===EMPTY)cs.push([r+ro,c+co]);
+      cs.sort(()=>Math.random()-.5);
+      const k=OPT.fillN??Math.round(cs.length*.5);
+      for(const[r,c]of cs.slice(0,k))g[r][c]=NEU;
+    }
+  }
+  const nb=mk(g,advs.flat(),sk,8,four?8:null);
+  if(star.size){nb.star=star;for(const k of star)if(g[k/100|0][k%100]===NEU)g[k/100|0][k%100]=EMPTY}
+  return nb;
+}
+function advancers(b,n=2){
+  const pl=places(b),a=pl.filter(id=>b.st[id].alive).slice(0,n);
+  return a.length?a:pl.slice(0,1);
+}
+function closeStage(S){
+  for(const b of S.boards)simStage(b);
+  for(const b of S.boards){const n=count(b);places(b).forEach((id,i)=>{P[id].reach=S.si;P[id].place=i+1;P[id].stones=n[id]||0})}
+  const M=MODES[S.variant||'b32'];
+  if(S.si>=M.order.length-1)return null;
+  const adv=S.boards.map(b=>advancers(b,M.adv)),nb=[];
+  for(let k=0;k<S.boards.length;k+=M.k)nb.push(merge(S.boards.slice(k,k+M.k),adv.slice(k,k+M.k),M.order[S.si+1],M.fill));
+  S.boards=nb;S.si++;S.cur=nb[0];
+  return adv;
+}
+const BADGES=[
+ {k:'q',name:'予選突破',desc:'予選を勝ち上がる'},
+ {k:'ko',name:'撃破',desc:'相手の最後の石を裏返して、石0にする'},
+ {k:'big',name:'大返し',desc:'1手でBIG個以上裏返す'},
+ {k:'corner4',name:'四隅制覇',desc:'ラウンドの終わりに盤の角4つをすべて自分の石にする'},
+ {k:'flip',name:'百返し',desc:'1試合でFLIP個以上裏返す'},
+ {k:'win',name:'チャンピオン',desc:'64人の頂点に立つ(優勝)'},
+ {k:'rout',name:'圧勝',desc:'決勝で、ほかの3人の合計より多い石を持って優勝'},
+ {k:'thin',name:'薄氷',desc:'決勝を2個差以内で制して優勝'},
+ {k:'comeback',name:'大逆転',desc:'決勝の折り返しで最下位から優勝'},
+ {k:'flip2',name:'二百五十返し',desc:'1試合でFLIP2個以上裏返す'},
+ {k:'streak',name:'連覇',desc:'2試合続けて優勝'},
+];
+const BT={big:20,flip:100,flip2:250};
+function trk(T,id){return T[id]||(T[id]={flips:0,best:0,ko:0,qko:0,corner4:0,midLast:0})}
+function bMove(T,b,id,m){
+  const t=trk(T,id),n=count(b);t.flips+=m.f.length;if(m.f.length>t.best)t.best=m.f.length;
+  b.koed=b.koed||new Set();
+  for(const v of b.ids)if(v!==id&&b.st[v].alive&&!n[v]&&!b.koed.has(v)){b.koed.add(v);t.ko++;if(b.sk==='Q1')t.qko++}
+}
+function bRound(T,b){
+  const cs=corners(b.b).map(([r,c])=>b.g[r][c]);if(cs[0]>0&&cs.every(v=>v===cs[0]))trk(T,cs[0]).corner4=1;
+  const cf=cfgOf(b);
+  if(cf.hide&&b.round===Math.floor(cf.maxR/2)){const n=count(b),al=b.ids.filter(i=>b.st[i].alive);let lo=al[0];for(const i of al)if((n[i]||0)<(n[lo]||0))lo=i;if(al.length>1)trk(T,lo).midLast=1}
+}
+function badgesFor(T,id,r){
+  const t=trk(T,id),o=[];
+  if(r.adv)o.push('q');if(t.ko)o.push('ko');if(t.best>=BT.big)o.push('big');if(t.corner4)o.push('corner4');if(t.flips>=BT.flip)o.push('flip');
+  if(r.win){o.push('win');const n=r.n,oth=r.ids.filter(i=>i!==id).map(i=>n[i]||0),me=n[id]||0;
+    if(me>oth.reduce((a,x)=>a+x,0))o.push('rout');if(me-Math.max(...oth)<=2)o.push('thin');if(t.midLast)o.push('comeback')}
+  if(t.flips>=BT.flip2)o.push('flip2');
+  return o;
+}
+function ranking(){return Object.values(P).sort((a,z)=>(z.reach-a.reach)||(a.place-z.place)||(z.stones-a.stones))}
+return{BADGES,BT,trk,bMove,bRound,badgesFor,cfgOf,QD,score,mk,grid,MODES,FORMS,PERKS,OPT,VOID,NEU,ST,ORDER,P,inside,newQ,count,legal,apply,order,target,endRound,stageOver,places,aiPick,simRound,simStage,closeStage,ranking};
+})();
+</script>
+<script>
+{
+const{ST,ORDER,P}=E;
+const $=s=>document.querySelector(s);
+const SEAT=['#fbfbf7','#1d1d1f','#d8402f','#2f6fd8','#f2c230','#8e5cd9','#f08a24','#3cc7d9'];
+const NAMES=['たぬき','ペンギン','こはる','ゆず','ハヤテ','もち','かえで','ソラ','ぽんず','レン','みかん','ツバサ','あずき','カイ','しずく','ノア','くるみ','タクミ','わかば','リク','ひなた','ジン','さくら','ユウ','こむぎ','アオイ','たまご','ケイ','すずめ','ミナト','ほたる'];
+const sn=i=>ST[E.MODES[G.variant].order[i]].name,lastSi=()=>E.MODES[G.variant].order.length-1;
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';');
+const opt={qd:'top2',star:0,lv:0,spd:0,order:'dfirst',form:'block',perk:'harvest',ns:0};
+const DESC={block:'2×2の固まりで始める標準の型。崩されにくい',front:'中央寄りに散らばって始める攻めの型。最初から打てる場所が多い',outer:'盤の外寄りで始める型。12×12の角に近いが、最初の縮小に巻き込まれやすい',harvest:'偶数ラウンドの終わりに角を1つでも持っていると、自分の石の隣に石が1個増える',inherit:'持っている角が縮小で消えると、新しい盤の同じ側の角とその隣2マスが自分の色になる',bomb:'角に置くと、角から3マス以内の石がすべて自分の色に。挟めなくても、角から3マス以内に自分の石があれば角に置ける'};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('rbr-opt3')||'{}'))}catch(e){}
+let G=null,GEN=0;
+const nm=id=>P[id].human?'あなた':P[id].name;
+function later(fn,ms){const k=GEN;setTimeout(()=>{if(G&&G.gen===k)fn()},ms)}
+function show(id){for(const s of['title','game'])$('#'+s).hidden=s!==id;scrollTo(0,0)}
+
+/* title */
+function demo(){
+  const pat=['........','.00..11.','.0n01n1.','..0n31..','..2n33..','.2n22n3.','.22..33.','........'];
+  $('#demo').style.gridTemplateColumns='repeat(8,1fr)';
+  $('#demo').innerHTML=pat.map((row,r)=>[...row].map((ch,c)=>{
+    const w=r===0||r===7||c===0||c===7?' w':'';
+    const s=ch==='.'?'':ch==='n'?'<i class="s n"></i>':`<i class="s" style="--k:${SEAT[+ch]}"></i>`;
+    return`<div class="c${w}">${s}</div>`}).join('')).join('');
+}
+const QDESC={0:'4人で7ラウンド戦い、石の一番多い人が勝ち上がり。',top2:'4人で4ラウンド戦ったあと下位2人が脱落。同じ盤のまま上位2人で9ラウンド目まで直接対決。',waves:'3ラウンド後と5ラウンド後に、石の一番少ない人が脱落。同じ盤で残り2人が9ラウンド目まで戦う。',duel6:'4人で4ラウンド戦ったあと下位2人が脱落。上位2人は新しい6×6の盤で、ふつうのリバーシで決着。'};
+const SDESC={0:'★マスなし。ふつうのリバーシと同じです。',cascade:'★の上の石を裏返すと、その石からも挟んで裏返します(連鎖)。読みが深いほど大きく取れます。',anchor:'★に置いた石は二度と裏返りません。早く取るほど得ですが、周りの取り合いは続きます。',extra:'★に置くと、すぐにもう1手打てます。',burst:'★に置くと、周り8マスの相手の石も自分の色になります。',pts:'旧ルール: ラウンドの終わりに★の上の石の持ち主に1点。順位は石の数+点×2。'};
+const SINFO={cascade:'★の石を裏返すと、そこからも挟んで連鎖します。',anchor:'★の上の石は裏返りません。',extra:'★に置くともう1手打てます。',burst:'★に置くと周り8マスの相手の石も取れます。',pts:'★マスはラウンドの終わりに持っている人に1点(石2個分)。'};
+function segs(){
+  for(const sg of document.querySelectorAll('.seg')){
+    const k=sg.dataset.k;
+    for(const b of sg.children)b.setAttribute('aria-pressed',String(String(b.dataset.v)===String(opt[k])));
+  }
+  $('#dform').textContent=DESC[opt.form];$('#dstar').textContent=SDESC[opt.star]||'';$('#dqd').textContent=QDESC[opt.qd]||'';$('#dperk').textContent=DESC[opt.perk];
+}
+document.querySelectorAll('.seg').forEach(sg=>sg.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  opt[sg.dataset.k]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v;segs();
+  try{localStorage.setItem('rbr-opt3',JSON.stringify(opt))}catch(err){}
+}));
+
+/* game setup */
+let G0R=false;
+function setupPlayers(n){
+  for(const k in P)delete P[k];
+  const names=NAMES.concat(NAMES.map(x=>x+'2'),NAMES.map(x=>x+'3')).slice(0,n).sort(()=>Math.random()-.5);
+  const pk=a=>a[Math.random()*a.length|0];
+  P[1]={id:1,name:'あなた',human:true,lv:1,reach:0,place:9,stones:0,form:opt.form,perk:opt.perk};
+  for(let i=2;i<=n;i++)P[i]={id:i,name:names[i-2],human:false,lv:G0R?pk(RANKS[tierOf(loadR().rp)].f):opt.lv,reach:0,place:9,stones:0,form:pk(['block','front','outer']),perk:pk(['harvest','inherit','bomb'])};
+}
+function start(mode,variant='b32',rated=false){
+  GEN++;G0R=rated;
+  const n=mode==='br'?E.MODES[variant].n:4;setupPlayers(n);
+  const ids=Object.keys(P).map(Number).filter(i=>i!==1).sort(()=>Math.random()-.5);
+  E.OPT.order=opt.order;E.OPT.noShrink=!!opt.ns;E.OPT.star=opt.star?1:0;E.OPT.fx=opt.star||0;E.OPT.qd=opt.qd||0;
+  if(mode==='br'&&!rated){if(localStorage.getItem('rbr-pending'))localStorage.setItem('rbr-streak',0);localStorage.setItem('rbr-pending',1)}
+  G={T:{},rated,mode,variant,gen:GEN,si:0,log:[],delay:[450,150,700][opt.spd]||450,t0:Date.now(),afk:false,q:[],L:null,turn:null};
+  const shuf=a=>a.sort(()=>Math.random()-.5);
+  if(mode==='br'){G.boards=[];for(let i=0;i<n/4;i++)G.boards.push(E.newQ(shuf(i===0?[1,...ids.splice(0,3)]:ids.splice(0,4)),E.MODES[variant].order[0]))}
+  else G.boards=[E.newQ(shuf([1,...ids]),'P')];
+  G.cur=G.boards[0];
+  show('game');hideOv();
+  note(mode==='br'?`予選スタート。${E.MODES[variant].adv===1?'1位':'上位2人'}に入れば${variant==='b32'?'隣の盤':'近くの3盤'}と合流します`:'4人盤練習スタート。最後の1人を目指しましょう');
+  beginRound();
+}
+function note(t){G.log.unshift(t);G.log.length=Math.min(G.log.length,2)}
+
+/* round loop */
+function beginRound(){
+  G.again=false;const b=G.cur;b.startCnt=E.count(b);G.q=E.order(b);G.ti=0;G.turn=null;
+  render();later(nextTurn,G.delay);
+}
+function nextTurn(){
+  const b=G.cur;
+  if(G.ti>=G.q.length)return finishRound();
+  const id=G.q[G.ti];G.turn=id;
+  if(!b.st[id].alive){G.ti++;return nextTurn()}
+  const L=E.legal(b,id);
+  if(!L.length&&G.again){G.again=false;G.ti++;return nextTurn()}
+  if(!L.length){b.st[id].nm++;note(`${nm(id)}は打てる場所がなくパス`);G.ti++;render();return later(nextTurn,G.delay)}
+  if(P[id].human){
+    G.tl=G.afk?5000:10000;G.L=L;G.dl=Date.now()+G.tl;G.sel=null;
+    note(L[0].sc?'3ラウンド打てなかったので、自分の石の隣に足場を1個置けます(裏返しなし)':'あなたの番です。点のあるマスに触れると裏返る石が光ります');
+    render();startTimer();
+  }else{render();later(()=>doMove(id,E.aiPick(b,id,L)),opt.spd===2?2000+Math.random()*5000:G.delay)}
+}
+function doMove(id,m){
+  if(id===1)G.afk=false;
+  const b=G.cur;stopTimer();G.L=null;G.sel=null;
+  const vic=E.apply(b,id,m);if(G.mode==='br')E.bMove(G.T,b,id,m);
+  G.last={r:m.r,c:m.c};G.flash=new Set(m.f.map(([r,c])=>r*100+c));
+  const boom=P[id].perk==='bomb'&&(m.r===b.b.r0||m.r===b.b.r1)&&(m.c===b.b.c0||m.c===b.b.c1);
+  note(boom?`${nm(id)}が角で爆発! ${m.f.length}個が${nm(id)}の色に`:m.sc?`${nm(id)}が足場を置いた`:`${nm(id)}が${m.f.length}個裏返した`+(vic.length?`(${vic.map(nm).join('・')}の石)`:''));
+  const again=E.OPT.fx==='extra'&&b.star&&b.star.has(m.r*100+m.c)&&!G.again&&!m.sc;
+  G.again=again;if(again)note(`${nm(id)}が★に置いた! もう1手`);else G.ti++;
+  render();later(nextTurn,G.delay);
+}
+function finishRound(){
+  const b=G.cur;if(G.mode==='br')E.bRound(G.T,b);const bx=JSON.stringify(b.b),out=E.endRound(b);
+  G.flash=null;G.last=null;G.turn=null;G.q=[];
+  let t=bx!==JSON.stringify(b.b)?'盤が縮みました。':'';
+  const dr=b.dropped||[],z=out.filter(i=>!dr.includes(i));
+  if(z.length)t+=z.map(nm).join('・')+'が脱落。';
+  if(dr.length)t+=dr.map(nm).join('・')+'が石の数で下位になり脱落。'+(E.OPT.qd==='duel6'?'上位2人は6×6の盤で1対1の決着戦へ。':b.ids.filter(i=>b.st[i].alive).length===2?'ここから上位2人の直接対決。':'');
+  for(const[id,k]of b.ev||[])if(!t.includes(nm(id)+(k==='harvest'?'が収穫':'が角を継承')))t+=nm(id)+(k==='harvest'?'が収穫で石を1個増やした。':'が角を継承。');
+  note(t||`ラウンド${b.round-1}終了`);render();
+  if(out.includes(1)){
+    const ffl=G.mode==='br'?'結果まで早送り':'結果を見る';
+    return showOv('<h2>脱落…</h2><p>'+(dr.includes(1)?'石の数で下位になりました。':'石が0個になりました。')+'このまま観戦するか、結果まで早送りできます。</p>',[['観戦を続ける',cont,1],[ffl,ff,1]].concat(G.mode==='br'?[['すぐ次の試合へ',quickNext]]:[]));
+  }
+  later(cont,G.delay*1.4);
+}
+function cont(){hideOv();E.stageOver(G.cur)?endStage():beginRound()}
+function ff(){
+  hideOv();stopTimer();GEN++;G.gen=GEN;
+  if(G.mode==='pr'){E.simStage(G.cur);render();return resultsPR()}
+  while(E.closeStage(G));
+  resultsBR();
+}
+function endStage(){
+  if(G.mode==='pr')return resultsPR();
+  const prev=G.si,adv=E.closeStage(G);
+  if(!adv)return resultsBR();
+  if(!adv[0].includes(1)){while(E.closeStage(G));return resultsBR()}
+  G.log=[];note('合流しました。最初の1ラウンドは境目をまたいで裏返せません');
+  render();
+  const opp=G.cur.ids.filter(i=>i!==1).map(i=>`<li><i class="s" style="--k:${SEAT[G.cur.col[i]]}"></i> ${esc(nm(i))}</li>`).join('');
+  const four=G.cur.R===16,n8=G.cur.ids.length>4;
+  showOv(`<h2>${sn(prev)}突破!</h2><p>次は<b>${sn(G.si)}</b>。${four?`4つの盤の${n8?'勝ち上がり8人':'1位4人'}で、中央8×8を2×2に並べた16×16の盤で戦います${n8?'':'(空きマスの半分に中立石を足しています)'}`:'隣の盤の勝ち上がりと合流し、中央8×8ずつをつないだ8×16の盤で戦います'}。</p><ul class="pl" style="grid-template-columns:1fr 1fr">${opp}</ul><p class="sm">黄色い線が境目。最初の1ラウンドは保護ターンで、境目をまたいで裏返せません。</p>`,[['合流する',()=>{hideOv();beginRound()}]]);
+}
+
+/* timer */
+function startTimer(){
+  stopTimer();$('#tm').hidden=false;
+  G.tmr=setInterval(()=>{
+    const left=G.dl-Date.now();
+    $('#tb').style.width=Math.max(0,left/G.tl*100)+'%';
+    $('#tt').textContent=`残り${Math.ceil(Math.max(0,left)/1000)}秒`;
+    if(left<=0){stopTimer();G.L=null;G.afk=true;note('時間切れでパス。次の手は5秒です');G.ti++;render();later(nextTurn,G.delay)}
+  },100);
+}
+function stopTimer(){if(G&&G.tmr){clearInterval(G.tmr);G.tmr=0}$('#tm').hidden=true;$('#tt').textContent=''}
+
+/* render */
+function shrinkText(b){
+  const cfg=E.cfgOf(b),ks=Object.keys(cfg.shr).map(Number).filter(k=>k>=b.round);
+  if(cfg.crop)ks.push(cfg.maxR);
+  if(cfg.hide)return`決勝は縮小なし。${cfg.maxR}ラウンド後の石の数で順位が決まります(石の数は最後まで非表示)`;
+  if(!ks.length)return'これ以上縮みません';
+  const k=Math.min(...ks);
+  return k===b.round?'<b>このラウンドの後、赤い縞のマスが消えます</b>':`${k}ラウンド目の後に盤が縮みます`;
+}
+function render(){
+  if(!G)return;
+  const b=G.cur,cfg=E.cfgOf(b),x=b.b;
+  $('#steps').innerHTML=G.mode==='br'?E.MODES[G.variant].order.map((k,i)=>ST[k].name).map((s,i)=>`<span class="${i===G.si?'on':i<G.si?'done':''}">${s}</span>`).join(''):'';
+  $('#stg').textContent=cfg.name;
+  $('#rnd').textContent=`ラウンド ${Math.min(b.round,cfg.maxR)} / ${cfg.maxR} ・ ${x.r1-x.r0+1}×${x.c1-x.c0+1} ・ 経過 ${clock()}`;
+  $('#info').innerHTML=(b.star?(SINFO[E.OPT.fx]||''):'')+(b.protect?'<b>保護ターン: 黄色い境目をまたいで裏返せません。</b> ':'')+shrinkText(b);
+  const n=E.count(b),ord=G.q.concat(b.ids.filter(id=>!G.q.includes(id)));
+  $('#pl').innerHTML=ord.map(id=>{const s=b.st[id];return`<li class="${id===G.turn?'on':''}${s.alive?'':' out'}${P[id].human?' me':''}"><i class="s" style="--k:${SEAT[b.col[id]]}"></i><b>${esc(P[id].name)}</b>${s.alive?(cfg.hide?'？個':(n[id]||0)+'個'+(b.star&&E.OPT.fx==='pts'?` ★${b.pts[id]||0}`:'')):'脱落'}<small>${E.FORMS[P[id].form].name}・${E.PERKS[P[id].perk]}</small>${G.q.includes(id)?`<em>${G.q.indexOf(id)+1}番</em>`:''}</li>`}).join('');
+  const tp=b.C>b.R&&innerWidth<760,rows=tp?b.C:b.R,cols=tp?b.R:b.C,t=E.target(b),mv=new Map();
+  if(G.L&&G.turn===1)for(const m of G.L)mv.set(m.r*100+m.c,m);
+  const sm=G.sel&&mv.get(G.sel),fx=new Set(sm?sm.f.map(([r,c])=>r*100+c):[]);
+  let h='';
+  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+    const r=tp?j:i,c=tp?i:j,v=b.g[r][c],key=r*100+c;
+    let cl='c';
+    if(v===E.VOID)cl+=' v';
+    else{if(!E.inside(t,r,c))cl+=' w';const m=mv.get(key);if(m)cl+=m.sc?' h hs':' h'}
+    if(b.seam!=null&&c===b.seam&&v!==E.VOID)cl+=tp?' st':' sl';
+    if(b.seamR!=null&&r===b.seamR&&v!==E.VOID)cl+=tp?' sl':' st';
+    if(G.last&&G.last.r===r&&G.last.c===c)cl+=' p';
+    if(b.star&&b.star.has(key)&&v!==E.VOID)cl+=' sx';
+    if(fx.has(key))cl+=' x';if(sm&&key===G.sel)cl+=' sel';
+    const s=v>0?`<i class="s${G.flash&&G.flash.has(key)?' f':''}" style="--k:${SEAT[b.col[v]]}"></i>`:v===E.NEU?'<i class="s n"></i>':'';
+    h+=`<button class="${cl}" data-r="${r}" data-c="${c}" aria-label="${r+1}行${c+1}列"${mv.has(key)?'':' tabindex="-1"'}>${s}</button>`;
+  }
+  const bd=$('#bd');
+  bd.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+  bd.style.width=`min(100%,${cols>rows?640:560}px,calc((100dvh - 270px) * ${cols} / ${rows}))`;
+  bd.innerHTML=h;G.flash=null;
+  $('#msg').innerHTML=sm?`<p>ここに置くと<b>${sm.f.length}個</b>裏返ります${sm.sc?'(足場)':''}。もう一度タップで決定</p>`:G.log.map(l=>`<p>${esc(l)}</p>`).join('');
+}
+
+/* overlay & results */
+function showOv(html,btns){
+  $('#ovb').innerHTML=html+`<div class="row">${btns.map((b,i)=>`<button class="btn${b[2]?' sub':''}" data-i="${i}">${b[0]}</button>`).join('')}</div>`;
+  $('#ovb').querySelectorAll('.row .btn').forEach(el=>el.onclick=()=>btns[+el.dataset.i][1]());
+  $('#ov').hidden=false;$('#ovb .row .btn:last-child').focus();
+}
+function hideOv(){$('#ov').hidden=true}
+const endBtns=()=>[['タイトルへ',quit,1],[G.mode==='br'?'すぐ次の試合へ':'もう一度',()=>start(G.mode,G.variant,G.rated)]];
+const ad='<div class="ad">広告枠(想定)。結果画面のあと、2〜3試合に1回のインタースティシャル</div>';
+const clock=()=>{const t=Math.floor((Date.now()-G.t0)/1000);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+setInterval(()=>{if(G&&!$('#game').hidden){const e=$('#rnd');e.textContent=e.textContent.replace(/経過 [0-9:]+/,'経過 '+clock())}},1000);
+function resultsPR(){
+  const pl=E.places(G.cur),me=pl.indexOf(1)+1,n=E.count(G.cur);
+  showOv(`<h2>${me===1?'優勝!':me+'位 / 4人'}</h2><ol class="rk">${pl.map((id,i)=>`<li class="${id===1?'me':''}"><b>${i+1}</b>${esc(P[id].name)}<span>${G.cur.st[id].alive?(n[id]||0)+'個'+(G.cur.star&&E.OPT.fx==='pts'?` ★${G.cur.pts[id]||0}`:''):'脱落'}</span></li>`).join('')}</ol><p class="sm">プレイ時間 ${clock()}</p>${ad}`,endBtns());
+}
+const RARE={q:25,flip:7,win:1.6,ko:.8,big:.8,corner4:.6,flip2:.6,thin:.2,comeback:.2,streak:.02,rout:.01};
+const TIER=r=>r>=5?['#b07a3c','ブロンズ']:r>=1?['#8c99a6','シルバー']:r>=.3?['#d4a514','ゴールド']:['#8e5cd9','レジェンド'];
+const pct=r=>r>=1?r.toFixed(0)+'%':r>=.1?r.toFixed(1)+'%':r.toFixed(2)+'%';
+const bdesc=b=>b.desc.replace('FLIP2',E.BT.flip2).replace('FLIP',E.BT.flip).replace('BIG',E.BT.big);
+function loadB(){try{return JSON.parse(localStorage.getItem('rbr-badges')||'{}')}catch(e){return{}}}
+function bItem(b,got,isNew){const r=RARE[b.k],[c,tn]=TIER(r);return`<li class="${got?'':'lock'}${isNew?' new':''}"><i style="--t:${c}">${b.name[0]}</i><div><b>${b.name}</b>${isNew?' <b style="color:var(--go)">初めて獲得!</b>':''}<small>${bdesc(b)}</small></div><em>${tn}<br>${pct(r)}</em></li>`}
+function awardBadges(){
+  const L=lastSi(),p=P[1],me=E.ranking().findIndex(q=>q.human)+1,win=me===1&&!G.rated;
+  const fb=G.si===L?G.cur:null;
+  const ks=E.badgesFor(G.T,1,{adv:p.reach>=1,win,n:fb?E.count(fb):{},ids:fb?fb.ids:[1]});
+  if(!G.rated){localStorage.removeItem('rbr-pending');let st=+(localStorage.getItem('rbr-streak')||0);st=win?st+1:0;localStorage.setItem('rbr-streak',st);if(st>=2)ks.push('streak')}
+  const S=loadB(),nw=[];for(const k of ks){if(!S[k])nw.push(k);S[k]=(S[k]||0)+1}
+  try{localStorage.setItem('rbr-badges',JSON.stringify(S))}catch(e){}
+  if(!ks.length)return'';
+  const got=E.BADGES.filter(b=>ks.includes(b.k)).sort((a,z)=>RARE[a.k]-RARE[z.k]);
+  return`<h3 style="margin:10px 0 0">この試合の実績</h3><ul class="bdg">${got.map(b=>bItem(b,1,nw.includes(b.k))).join('')}</ul>`;
+}
+function showBadges(){
+  const S=loadB(),n=E.BADGES.filter(b=>S[b.k]).length;
+  showOv(`<h2>実績バッジ ${n} / ${E.BADGES.length}</h2><p class="sm">お金では買えません。%は1試合で取れる人の割合(試作ではAI戦の計測値)。</p><ul class="bdg">${E.BADGES.slice().sort((a,z)=>RARE[z.k]-RARE[a.k]).map(b=>bItem(b,!!S[b.k])+'').join('')}</ul>`,[['閉じる',hideOv]]);
+}
+const RANKS=[{n:'ブロンズ',at:0,cost:0,f:[0,1],c:'#b07a3c'},{n:'シルバー',at:100,cost:8,f:[1],c:'#8c99a6'},{n:'ゴールド',at:250,cost:12,f:[1,2],c:'#d4a514'},{n:'プラチナ',at:450,cost:15,f:[2],c:'#2fa89a'},{n:'ダイヤ',at:700,cost:17,f:[2,3],c:'#4f86e8'},{n:'マスター',at:1000,cost:19,f:[3],c:'#8e5cd9'},{n:'レジェンド',at:1400,cost:21,f:[3],c:'#d8402f'}];
+const RPTS=r=>r===1?160:r===2?110:r===3?80:r===4?60:r<=16?30:r<=32?10:0;
+function loadR(){try{return Object.assign({rp:0,best:0},JSON.parse(localStorage.getItem('rbr-rank')||'{}'))}catch(e){return{rp:0,best:0}}}
+const tierOf=rp=>{let i=0;RANKS.forEach((t,k)=>{if(rp>=t.at)i=k});return i};
+function rankInfo(rp){const i=tierOf(rp),t=RANKS[i],nx=RANKS[i+1];
+  if(!nx)return{i,t,name:t.n,div:3,prog:1};
+  const w=(nx.at-t.at)/3,d=Math.min(2,Math.floor((rp-t.at)/w));
+  return{i,t,name:t.n+' '+['III','II','I'][d],div:d,prog:(rp-t.at-d*w)/w};}
+function rankHTML(rp,prog){const r=rankInfo(rp);const p=prog==null?r.prog:prog;return`<div class="emb" style="--t:${r.t.c}"><b>${r.t.n[0]}</b></div><div class="rt" style="--t:${r.t.c}"><b>${r.name}</b><small>${r.i<RANKS.length-1?'次のランクまで':'最高ランク'}</small><div class="bar"><i style="width:${Math.round(p*100)}%"></i></div></div>`}
+function rankCard(){const R=loadR();$('#rankCard').innerHTML=rankHTML(R.rp)+`<small class="sm" style="max-width:9em">最高 ${RANKS[R.best].n}</small>`}
+function settle(rk){
+  if(!G||!G.rated||G.settled)return null;G.settled=true;
+  const R=loadR(),before=R.rp,i=rankInfo(before).i;
+  const pts=rk==null?0:RPTS(rk),rp=Math.max(RANKS[i].at,before+pts-RANKS[i].cost);
+  R.rp=rp;R.best=Math.max(R.best,tierOf(rp));try{localStorage.setItem('rbr-rank',JSON.stringify(R))}catch(e){}
+  return{before,rp};
+}
+function rankResult(s){
+  if(!s)return'';const a=rankInfo(s.before),b=rankInfo(s.rp);
+  const up=b.i>a.i||(b.i===a.i&&b.div>a.div),dn=b.i===a.i&&b.div<a.div;
+  const msg=up?(b.i>a.i?'ランクアップ! '+b.t.n+'に昇格':'ランクアップ!'):dn?'ランクダウン…':s.rp>s.before?'ランクが少し上がりました':s.rp<s.before?'ランクが少し下がりました':'ランクは変わりませんでした';
+  const same=a.name===b.name;
+  setTimeout(()=>{const el=document.querySelector('#rkRes .bar i');if(el)el.style.width=Math.round(b.prog*100)+'%'},60);
+  return`<h3 style="margin:10px 0 4px">${msg}</h3><div class="rkc" id="rkRes">${rankHTML(s.rp,same?a.prog:0)}</div>`;
+}
+function quickNext(){
+  if(G&&G.rated&&!G.settled){hideOv();stopTimer();GEN++;G.gen=GEN;while(E.closeStage(G));settle(E.ranking().findIndex(p=>p.human)+1)}
+  start(G.mode,G.variant,G.rated);
+}
+function resultsBR(){
+  render();
+  const rk=E.ranking(),me=rk.findIndex(p=>p.human)+1,p=P[1];
+  const N=rk.length,L=lastSi(),sub=me===1?N+'人の頂点に立ちました':p.reach===L?`決勝 ${p.place}位`:`${sn(p.reach)}で敗退`;
+  const top=rk.slice(0,8);if(me>8)top.push(p);const bh=awardBadges(),rh=G.rated?rankResult(settle(me)):'';
+  showOv(`<h2>${me===1?'優勝!':me+'位 / '+N+'人'}</h2><p>${sub}</p><ol class="rk">${top.map(q=>`<li class="${q.human?'me':''}"><b>${rk.indexOf(q)+1}</b>${esc(q.name)}<span>${q.reach===L&&q.place===1?'優勝・'+q.stones+'個':sn(q.reach)+(q.reach===L?' '+q.place+'位':'')}${q.reach===L&&q.place>1?'・'+q.stones+'個':''}</span></li>`).join('')}</ol>${rh}${bh}<p class="sm">プレイ時間 ${clock()}</p>${ad}`,endBtns());
+}
+function quit(){
+  if(G&&G.rated&&!G.settled){GEN++;stopTimer();if(G.cur&&G.cur.ids.includes(1)&&G.cur.st[1].alive&&!E.stageOver(G.cur))settle(null);else{G.gen=GEN;while(E.closeStage(G));settle(E.ranking().findIndex(p=>p.human)+1)}}
+  GEN++;stopTimer();G=null;hideOv();show('title');rankCard()}
+
+let ptype='mouse';
+const cellMove=t=>t&&G&&G.L&&G.turn===1?G.L.find(m=>m.r===+t.dataset.r&&m.c===+t.dataset.c):null;
+$('#bd').addEventListener('pointerdown',e=>{ptype=e.pointerType||'mouse'});
+$('#bd').addEventListener('click',e=>{
+  const t=e.target.closest('.c'),m=cellMove(t);if(!m)return;
+  const key=m.r*100+m.c;
+  if(ptype==='mouse'||G.sel===key)return doMove(1,m);
+  G.sel=key;render();
+});
+$('#bd').addEventListener('mouseover',e=>{
+  if(ptype!=='mouse')return;
+  const m=cellMove(e.target.closest('.c')),key=m?m.r*100+m.c:null;
+  if(key!==G?.sel&&G){G.sel=key;render()}
+});
+$('#goBR').onclick=()=>start('br','b32');
+$('#go16').onclick=()=>start('br','m16');
+$('#go64').onclick=()=>start('br','m64');
+$('#gow16').onclick=()=>start('br','w16');
+$('#gow64').onclick=()=>start('br','w64');
+$('#goPR').onclick=()=>start('pr');$('#goRank').onclick=()=>start('br','w64',true);rankCard();$('#goBadge').onclick=showBadges;
+$('#quit').onclick=quit;
+let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(render,120)});
+demo();segs();
+}
+</script>
+</body>
+</html>
